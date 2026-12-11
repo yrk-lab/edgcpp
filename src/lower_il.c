@@ -8044,7 +8044,15 @@ for the same virtual function table variable; see note below.
 #if IA64_ABI
         /* For a construction vtable, put the variable into the COMDAT named
            for the primary vtable for the class. */
+#if KENCC_IS_GENERATED_CODE_TARGET
+        /* Under kencc the primary vtable of a class whose key function is
+           defined here is in no COMDAT group (see above): nor is this. */
+        check_assertion(primary_vtbl->comdat_group != NULL ||
+                        kencc_key_function_defined_here(
+                                              ctor_bcp->derived_class));
+#else /* !KENCC_IS_GENERATED_CODE_TARGET */
         check_assertion(primary_vtbl->comdat_group != NULL);
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
         vtbl_var->comdat_group = primary_vtbl->comdat_group;
 #endif /* IA64_ABI */
       }  /* if */
