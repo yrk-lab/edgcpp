@@ -11769,6 +11769,8 @@ definitions needed to support the generated code.
   /* Structs are packed and padded by hand (--kencc_packed_layout):
      kencc would otherwise round each one to its own alignment rules. */
   if (kencc_packed_layout) (void)fprintf(f_C_output, "#pragma pack on\n");
+  /* infinity and NaN (il_to_str.c) */
+  (void)fprintf(f_C_output, "extern double __edg9_inf, __edg9_nan;\n");
 #endif /* KENCC_IS_GENERATED_CODE_TARGET */
   (void)fprintf(f_C_output, "extern int __EDGCPFE__");
   for (p = il_header.compiler_version; *p != '\0'; p++) {
