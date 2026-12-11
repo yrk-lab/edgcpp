@@ -815,6 +815,12 @@ Initialize the option information table.
   add_option_description(optk_kencc_size_checks, "no_kencc_size_checks",
                          '\0', /*value=*/FALSE, /*arg_required=*/FALSE,
                          pchek_command_line);
+  add_option_description(optk_kencc_packed_layout, "kencc_packed_layout",
+                         '\0', /*value=*/TRUE, /*arg_required=*/FALSE,
+                         pchek_command_line);
+  add_option_description(optk_kencc_packed_layout, "no_kencc_packed_layout",
+                         '\0', /*value=*/FALSE, /*arg_required=*/FALSE,
+                         pchek_command_line);
 #endif /* KENCC_IS_GENERATED_CODE_TARGET */
 #if BOOL_ENABLING_POSSIBLE
   add_option_description(optk_bool_is_keyword, "bool",
@@ -11523,6 +11529,12 @@ enable_microsoft_mode:
         /* Check the size of each struct in the generated C, or not. */
         kencc_size_checks = opt_value;
         break;
+      case optk_kencc_packed_layout:
+        /* Lay structs out with no minimum alignment, as the target's
+           usual ABI does; the C back end writes out the padding. */
+        kencc_packed_layout = opt_value;
+        if (kencc_packed_layout) targ_minimum_struct_alignment = 1;
+        break;
 #endif /* KENCC_IS_GENERATED_CODE_TARGET */
       case optk_bool_is_keyword:
         /* bool is or is not a keyword. */
@@ -12213,6 +12225,9 @@ enable_microsoft_mode:
              to the last command-line argument that effects it.  No warning
              or error is given. */
           set_target_configuration(target_configuration_index);
+#if KENCC_IS_GENERATED_CODE_TARGET
+          if (kencc_packed_layout) targ_minimum_struct_alignment = 1;
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
         } else {
           str_command_line_error(ec_cl_invalid_target, opt_arg);
         }  /* if */
@@ -13588,6 +13603,7 @@ variables declared in cmd_line.h.
   building_runtime = FALSE;
 #if KENCC_IS_GENERATED_CODE_TARGET
   kencc_size_checks = TRUE;
+  kencc_packed_layout = FALSE;
 #endif /* KENCC_IS_GENERATED_CODE_TARGET */
   remove_unneeded_entities = DEFAULT_REMOVE_UNNEEDED_ENTITIES;
   use_nonstandard_for_init_scope = DEFAULT_USE_NONSTANDARD_FOR_INIT_SCOPE;

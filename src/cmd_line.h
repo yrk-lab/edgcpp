@@ -170,6 +170,7 @@ enum an_option_kind {
   optk_building_runtime,
 #if KENCC_IS_GENERATED_CODE_TARGET
   optk_kencc_size_checks,
+  optk_kencc_packed_layout,
 #endif /* KENCC_IS_GENERATED_CODE_TARGET */
   optk_bool_is_keyword,
   optk_array_new_and_delete,
@@ -2135,6 +2136,13 @@ EXTERN_THREAD a_boolean
 			   followed by a check that the Plan 9 compiler
 			   gives it the front end's size (the default;
 			   --no_kencc_size_checks turns them off). */
+EXTERN_THREAD a_boolean
+		kencc_packed_layout;
+			/* TRUE if structs are laid out as the target's
+			   usual ABI does (no minimum struct alignment) and
+			   the generated C is compiled under "#pragma pack on"
+			   with every byte of padding written out
+			   (--kencc_packed_layout). */
 #endif /* KENCC_IS_GENERATED_CODE_TARGET */
 
 EXTERN_THREAD a_boolean

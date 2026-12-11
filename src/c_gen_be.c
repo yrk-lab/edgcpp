@@ -3316,6 +3316,18 @@ These two fields are normally consecutive members of the given "type", but
 {
   a_targ_size_t  padding = 0;
 
+#if KENCC_IS_GENERATED_CODE_TARGET
+  if (kencc_packed_layout) {
+    /* Under "#pragma pack on" the compiler aligns nothing: every gap the
+       front end's layout has is written out.  A bit field in the
+       container before it is at or before the end of that container. */
+    a_targ_size_t after_field;
+    if (type->kind == (a_type_kind)tk_union) return 0;
+    after_field = (prev_field != NULL) ? offset_after_field(prev_field) : 0;
+    if (field->offset > after_field) padding = field->offset - after_field;
+    return padding;
+  }  /* if */
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
   if (!C_mode() && type->kind != (a_type_kind)tk_union &&
       (!field->is_bit_field ||
        (prev_field != NULL &&
@@ -11753,6 +11765,11 @@ definitions needed to support the generated code.
   /* Put out a declaration of a variable that identifies the version number.
      This also ensures that the generated file has at least one declaration
      when generating ANSI C. */
+#if KENCC_IS_GENERATED_CODE_TARGET
+  /* Structs are packed and padded by hand (--kencc_packed_layout):
+     kencc would otherwise round each one to its own alignment rules. */
+  if (kencc_packed_layout) (void)fprintf(f_C_output, "#pragma pack on\n");
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
   (void)fprintf(f_C_output, "extern int __EDGCPFE__");
   for (p = il_header.compiler_version; *p != '\0'; p++) {
     char ch = *p;
