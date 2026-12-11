@@ -7728,6 +7728,17 @@ end_arg_expansion:;
            not in the table of builtin functions, but are implemented by the
            front end). */
         strcpy(repl_text, "1");
+#if KENCC_IS_GENERATED_CODE_TARGET
+        /* The generated C passes these to the C compiler, which (6c) has
+           none of them: the overflow and carry builtins and the x86 ones.  Saying so lets
+           programs take their portable path. */
+        if (strstr(builtin_name, "_overflow") != NULL ||
+            strncmp(builtin_name, "__builtin_addc", 14) == 0 ||
+            strncmp(builtin_name, "__builtin_subc", 14) == 0 ||
+            strncmp(builtin_name, "__builtin_ia32_", 15) == 0) {
+          strcpy(repl_text, "0");
+        }  /* if */
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
       } else {
         strcpy(repl_text, "0");
       }  /* if */

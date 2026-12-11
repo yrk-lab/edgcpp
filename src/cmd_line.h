@@ -171,6 +171,7 @@ enum an_option_kind {
 #if KENCC_IS_GENERATED_CODE_TARGET
   optk_kencc_size_checks,
   optk_kencc_packed_layout,
+  optk_kencc_extern_instances,
 #endif /* KENCC_IS_GENERATED_CODE_TARGET */
   optk_bool_is_keyword,
   optk_array_new_and_delete,
@@ -2143,6 +2144,13 @@ EXTERN_THREAD a_boolean
 			   the generated C is compiled under "#pragma pack on"
 			   with every byte of padding written out
 			   (--kencc_packed_layout). */
+EXTERN_THREAD a_const_char
+		*kencc_extern_instances_file;
+			/* A file of the template instances (mangled names,
+			   one a line) this unit puts out as external
+			   definitions for the others, rather than as its own
+			   static copies (--kencc_extern_instances; written by
+			   the build's prelink step), or NULL. */
 #endif /* KENCC_IS_GENERATED_CODE_TARGET */
 
 EXTERN_THREAD a_boolean

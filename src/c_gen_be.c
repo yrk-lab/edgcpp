@@ -3224,6 +3224,113 @@ only if the Microsoft compiler is the generated code target.
   }  /* if */
 }  /* track_microsoft_bit_field_allocation */
 
+#if KENCC_IS_GENERATED_CODE_TARGET
+/*
+The template instances named in --kencc_extern_instances' file: as an
+explicit instantiation definition, this unit's definition is external
+(the build's prelink step names the instances that other units refer
+to but none defines, which a linker with COMDAT would have taken from
+any unit's copy).
+*/
+static char   **kencc_extern_names;
+static size_t kencc_n_extern_names = (size_t)-1;
+
+a_boolean kencc_is_extern_instance(a_const_char *name)
+{
+  size_t i;
+
+  if (kencc_n_extern_names == (size_t)-1) {
+    FILE   *f;
+    char   line[4096];
+    size_t cap = 0;
+    kencc_n_extern_names = 0;
+    if (kencc_extern_instances_file != NULL &&
+        (f = fopen(kencc_extern_instances_file, "r")) != NULL) {
+      while (fgets(line, (int)sizeof(line), f) != NULL) {
+        size_t n = strlen(line);
+        while (n > 0 && (line[n-1] == '\n' || line[n-1] == '\r')) line[--n] = 0;
+        if (n == 0) continue;
+        if (kencc_n_extern_names == cap) {
+          cap = cap ? 2 * cap : 64;
+          kencc_extern_names = (char **)realloc(kencc_extern_names,
+                                                cap * sizeof(char *));
+        }  /* if */
+        kencc_extern_names[kencc_n_extern_names] = (char *)malloc(n + 1);
+        strcpy(kencc_extern_names[kencc_n_extern_names++], line);
+      }  /* while */
+      (void)fclose(f);
+    }  /* if */
+  }  /* if */
+  if (name == NULL) return FALSE;
+  for (i = 0; i < kencc_n_extern_names; i++) {
+    if (strcmp(kencc_extern_names[i], name) == 0) return TRUE;
+  }  /* for */
+  return FALSE;
+}  /* kencc_is_extern_instance */
+
+
+/*
+The Plan 9 compilers cannot initialise a bit field.  In a packed struct
+(--kencc_packed_layout) a run of bit fields that share a container is
+put out as
+	union{unsigned int __bfcN;struct{ the bit fields };};
+(Plan 9 C's unnamed members keep the fields' names and the layout: the
+container is an int, as is the inner struct, packed), and an initialiser
+gives the container's value: {{value}}.
+*/
+static a_boolean kencc_bf_struct(a_type_ptr type)
+{
+  return kencc_packed_layout && type->kind == (a_type_kind)tk_struct &&
+         targ_bit_field_container_size == 4;
+}  /* kencc_bf_struct */
+
+
+static a_boolean kencc_bf_in_run(a_field_ptr run, a_field_ptr f)
+/*
+TRUE if f belongs to the run of bit fields that starts with run.
+*/
+{
+  if (f == NULL || !f->is_bit_field || f->bit_size == 0) return FALSE;
+  if (f == run) return TRUE;
+  return compatible_ms_bit_field_container_types(skip_typerefs(f->type),
+                                                 skip_typerefs(run->type)) &&
+         f->offset >= run->offset &&
+         (f->offset - run->offset) * targ_char_bit +
+           f->offset_bit_remainder + f->bit_size <=
+                       targ_bit_field_container_size * targ_char_bit;
+}  /* kencc_bf_in_run */
+
+
+static a_boolean kencc_bf_starts_run(a_field_ptr f)
+{
+  return f->is_bit_field && f->bit_size != 0 &&
+         f->offset_bit_remainder + f->bit_size <=
+                       targ_bit_field_container_size * targ_char_bit;
+}  /* kencc_bf_starts_run */
+
+
+static a_field_ptr kencc_bf_run_of(a_type_ptr type, a_field_ptr field)
+/*
+The first field of the run of bit fields of type that holds field, as
+dump_field_list puts them out, or NULL.
+*/
+{
+  a_field_ptr f, run = NULL;
+
+  for (f = next_non_empty_field(type->variant.class_struct_union.field_list);
+       f != NULL; f = next_non_empty_field(f->next)) {
+    if (f->class_subobject_with_tail_padding) {
+      run = NULL;
+      continue;
+    }  /* if */
+    if (run != NULL && !kencc_bf_in_run(run, f)) run = NULL;
+    if (run == NULL && kencc_bf_starts_run(f)) run = f;
+    if (f == field) return run;
+  }  /* for */
+  return NULL;
+}  /* kencc_bf_run_of */
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
+
 
 static a_targ_size_t offset_after_field(a_field_ptr field)
 /*
@@ -3518,6 +3625,9 @@ padding in the generated code.
   a_field_ptr   prev_field = NULL;
   a_targ_size_t union_padding_needed = 0;
   a_targ_size_t max_field_size = 0;
+#if KENCC_IS_GENERATED_CODE_TARGET
+  a_field_ptr   kencc_run = NULL;
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
 
   check_assertion(is_immediate_class_type(type));
   if (ms_bit_field_containers) {
@@ -3531,6 +3641,14 @@ padding in the generated code.
        field != NULL;
        field = next_non_empty_field(field->next)) {
     a_targ_size_t padding;
+#if KENCC_IS_GENERATED_CODE_TARGET
+    if (kencc_run != NULL &&
+        (field->class_subobject_with_tail_padding ||
+         !kencc_bf_in_run(kencc_run, field))) {
+      write_tok_str("};};");
+      kencc_run = NULL;
+    }  /* if */
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
     /* Add any required padding before the field. */
     padding = field_padding(prev_field, field, type);
     check_assertion(padding <= type->size);
@@ -3642,6 +3760,18 @@ padding in the generated code.
       }  /* if */
     } else {
       /* Bit field. */
+#if KENCC_IS_GENERATED_CODE_TARGET
+      if (kencc_run == NULL && kencc_bf_struct(type) &&
+          kencc_bf_starts_run(field)) {
+        kencc_run = field;
+        write_tok_str("union{unsigned int ");
+        disable_line_wrapping();
+        dump_field_name_with_prefix("__bfc", (a_field_ptr)NULL);
+        write_unsigned_num((a_host_large_unsigned)field->offset);
+        enable_line_wrapping();
+        write_tok_str(";struct{");
+      }  /* if */
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
 #if !C_GEN_BE_GENERATES_ANSI_C
       if (type->kind == (a_type_kind)tk_union) {
         /* When generating K&R C, don't generate bit fields in unions
@@ -3758,6 +3888,11 @@ padding in the generated code.
       track_microsoft_bit_field_allocation(field);
     }  /* if */
   }  /* for */
+#if KENCC_IS_GENERATED_CODE_TARGET
+  if (kencc_run != NULL) {
+    write_tok_str("};};");
+  }  /* if */
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
   if (name_prefix_components != NULL && prev_field != NULL &&
       prev_field->is_bit_field) {
     /* The last field of a base class subobject whose members have been
@@ -3811,7 +3946,7 @@ final semicolon if output_final_semi is TRUE.
 
   if (start_unreferenced_bracket(&type->source_corresp, (a_boolean *)NULL)) {
     a_targ_alignment  pack_alignment = get_pack_alignment(type);
-    if (pack_alignment != 0
+    if (pack_alignment != 0 && !kencc_packed_layout
 #if GNU_EXTENSIONS_ALLOWED
         && !(gcc_or_clang_is_generated_code_target && pack_alignment == 1 &&
              type->variant.class_struct_union.is_packed)
@@ -8577,6 +8712,67 @@ END_DISABLE_GCC_WARNING_DANGLING_PTR
           /* An empty initializer for a flexible array member.  Braces were
              already emitted by the caller. */
         } else {
+#if KENCC_IS_GENERATED_CODE_TARGET
+          a_field_ptr kencc_run = NULL;
+          if (!*gen_assignments && kencc_bf_struct(type) &&
+              ipdp->curr_field != NULL &&
+              ipdp->curr_field->is_bit_field) {
+            kencc_run = kencc_bf_run_of(type, ipdp->curr_field);
+            if (kencc_run != NULL &&
+                next_non_empty_initializable_field(kencc_run) !=
+                                                       ipdp->curr_field) {
+              kencc_run = NULL;  /* starts inside the run: left to 6c */
+            }  /* if */
+          }  /* if */
+          if (kencc_run != NULL) {
+            /* The run's fields and their constants (all integers, or
+               none for zero): their bits make the container's value. */
+            a_field_ptr           f = ipdp->curr_field, last_f = NULL;
+            a_constant_ptr        c = elem_con, last_c = NULL;
+            a_host_large_unsigned value = 0;
+            a_boolean             ok = TRUE;
+            for (; f != NULL && kencc_bf_in_run(kencc_run, f);
+                 f = next_non_empty_initializable_field(f->next)) {
+              if (c != NULL) {
+                a_boolean ovflo = FALSE;
+                a_host_large_unsigned v, mask;
+                if (c->kind != (a_constant_repr_kind)ck_integer) {
+                  ok = FALSE;
+                  break;
+                }  /* if */
+                v = unsigned_value_of_integer_constant(c, &ovflo);
+                mask = (f->bit_size >= 64) ? ~(a_host_large_unsigned)0 :
+                         (((a_host_large_unsigned)1 << f->bit_size) - 1);
+                value |= (v & mask) <<
+                          ((f->offset - kencc_run->offset) * targ_char_bit +
+                           f->offset_bit_remainder);
+              }  /* if */
+              last_f = f;
+              last_c = c;
+              if (c == NULL || c->next == NULL) break;
+              c = c->next;
+            }  /* for */
+            if (ok && last_f != NULL) {
+              a_field_ptr g;
+              char buf[24];
+              start_initializer_constants(icbp);
+              (void)sprintf(buf, "{%luU}",
+                            (unsigned long)(value & 0xffffffffU));
+              write_tok_str(buf);
+              for (g = ipdp->curr_field; g != last_f;
+                   g = next_non_empty_initializable_field(g->next)) {
+                if (ms_bit_field_containers) {
+                  track_microsoft_bit_field_allocation(g);
+                }  /* if */
+              }  /* for */
+              ipdp->curr_field = last_f;
+              if (elem_con != NULL) elem_con = last_c;
+            } else {
+              kencc_run = NULL;
+            }  /* if */
+          }  /* if */
+          if (kencc_run == NULL)
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
           /* Normal case (not a repeated constant). */
           dump_initializer_part(variable, elem_type, elem_con, gen_assignments,
                                 ipdp, icbp);
@@ -8850,6 +9046,8 @@ for the variable.
 
 
 #if KENCC_IS_GENERATED_CODE_TARGET
+extern a_boolean kencc_is_shared_variable(a_variable_ptr v);	/* lower_il.c */
+
 static a_boolean kencc_constant_is_zero(a_constant_ptr con)
 /*
 Return TRUE if con is a scalar zero or an aggregate of nothing but
@@ -8863,6 +9061,17 @@ zeros (FALSE when unsure).
          elem = elem->next) {
       if (!kencc_constant_is_zero(elem)) return FALSE;
     }  /* for */
+    return TRUE;
+  }  /* if */
+  if (con->kind == (a_constant_repr_kind)ck_designator) {
+    return TRUE;  /* ottd: a position, not a value */
+  }  /* if */
+  if (con->kind == (a_constant_repr_kind)ck_init_repeat) {
+    return kencc_constant_is_zero(con->variant.init_repeat.constant);
+  }  /* if */
+  if (con->kind == (a_constant_repr_kind)ck_integer &&
+      cmplit_integer_constant(con, (a_host_large_integer)0) == 0) {
+    /* ottd: also a null pointer, (T *)0 (all bits zero here) */
     return TRUE;
   }  /* if */
   return is_zero_constant(con);
@@ -9040,7 +9249,11 @@ parameters.
 #endif /* GNU_EXTENSIONS_ALLOWED */
 #if KENCC_IS_GENERATED_CODE_TARGET
       if (variable->comdat_group != NULL && !building_runtime &&
-          !variable->explicit_instantiation) {
+          !variable->explicit_instantiation &&
+          /* ottd: not a class template's zero-initialized static data
+             member, which stays external (lower_il.c) */
+          !(kencc_is_shared_variable(variable) &&
+            (init_con == NULL || kencc_constant_is_zero(init_con)))) {
         /* The Plan 9 linkers have no COMDAT or weak symbols: give each
            translation unit its own copy (the first declaration is then a
            tentative definition).  The runtime library keeps its
@@ -11413,7 +11626,8 @@ declare_routine:
     }  /* if */
 #if IA64_ABI && KENCC_IS_GENERATED_CODE_TARGET
     if (rout->use_comdat && !building_runtime &&
-        !rout->explicit_instantiation) {
+        !rout->explicit_instantiation &&
+        !kencc_is_extern_instance(rout->source_corresp.name)) {
       /* The Plan 9 linkers have no COMDAT or weak symbols: give each
          translation unit its own copy.  The runtime library keeps its
          definitions external, as the only copy that other translation
@@ -11769,6 +11983,8 @@ definitions needed to support the generated code.
   /* Structs are packed and padded by hand (--kencc_packed_layout):
      kencc would otherwise round each one to its own alignment rules. */
   if (kencc_packed_layout) (void)fprintf(f_C_output, "#pragma pack on\n");
+  /* infinity and NaN (il_to_str.c) */
+  (void)fprintf(f_C_output, "extern double __edg9_inf, __edg9_nan;\n");
 #endif /* KENCC_IS_GENERATED_CODE_TARGET */
   (void)fprintf(f_C_output, "extern int __EDGCPFE__");
   for (p = il_header.compiler_version; *p != '\0'; p++) {

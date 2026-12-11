@@ -821,6 +821,10 @@ Initialize the option information table.
   add_option_description(optk_kencc_packed_layout, "no_kencc_packed_layout",
                          '\0', /*value=*/FALSE, /*arg_required=*/FALSE,
                          pchek_command_line);
+  add_option_description(optk_kencc_extern_instances,
+                         "kencc_extern_instances",
+                         '\0', /*value=*/TRUE, /*arg_required=*/TRUE,
+                         pchek_none);
 #endif /* KENCC_IS_GENERATED_CODE_TARGET */
 #if BOOL_ENABLING_POSSIBLE
   add_option_description(optk_bool_is_keyword, "bool",
@@ -11535,6 +11539,10 @@ enable_microsoft_mode:
         kencc_packed_layout = opt_value;
         if (kencc_packed_layout) targ_minimum_struct_alignment = 1;
         break;
+      case optk_kencc_extern_instances:
+        /* Template instances this unit defines for the program. */
+        kencc_extern_instances_file = opt_arg;
+        break;
 #endif /* KENCC_IS_GENERATED_CODE_TARGET */
       case optk_bool_is_keyword:
         /* bool is or is not a keyword. */
@@ -13604,6 +13612,7 @@ variables declared in cmd_line.h.
 #if KENCC_IS_GENERATED_CODE_TARGET
   kencc_size_checks = TRUE;
   kencc_packed_layout = FALSE;
+  kencc_extern_instances_file = NULL;
 #endif /* KENCC_IS_GENERATED_CODE_TARGET */
   remove_unneeded_entities = DEFAULT_REMOVE_UNNEEDED_ENTITIES;
   use_nonstandard_for_init_scope = DEFAULT_USE_NONSTANDARD_FOR_INIT_SCOPE;
