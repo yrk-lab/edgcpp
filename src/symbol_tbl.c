@@ -13364,12 +13364,19 @@ functions befriending_list_test and class_scope_test.
         if (!scope_routine->source_corresp.is_class_member) {
           /* For a non-member function, in particular a friend function
              defined inside a class, we're done.  Being a friend of a class
-             doesn't make one a friend of any enclosing classes. */
-          break;
-         }  /* if */
-        /* Ignore class scopes until we get to the class of which this
-           function is a member. */
-        skip_to_class = parent_class_of(scope_routine);
+             doesn't make one a friend of any enclosing classes.  Clang
+             instead gives a friend function defined in a class the access
+             of that class (and so of the classes it is nested in): go on
+             to the class scopes around the definition. */
+          if (!clang_mode) {
+            break;
+          }  /* if */
+          skip_to_class = NULL;
+        } else {
+          /* Ignore class scopes until we get to the class of which this
+             function is a member. */
+          skip_to_class = parent_class_of(scope_routine);
+        }  /* if */
       }  /* if */
     } else if (kind == (a_scope_kind)sck_template_instantiation ||
                kind == (a_scope_kind)sck_instantiation_context) {
