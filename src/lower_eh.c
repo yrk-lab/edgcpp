@@ -4976,7 +4976,7 @@ statement if necessary.
                 try) needs no entry: nothing can reach it to call
                 terminate.  Most of libc++'s noexcept functions are such
                 leaves, and the entry is a push and a pop on every call. */
-             && !(tsp->is_noexcept && scope->assoc_block != NULL &&
+             && !(0 /* ottd: off, statement_might_throw can crash here (edg9 ottd branch, ottd-eh.diff) */ && tsp->is_noexcept && scope->assoc_block != NULL &&
                   !has_destructions(scope->lifetime) &&
                   !routine->contains_try_block &&
                   !statement_might_throw(scope->assoc_block))
