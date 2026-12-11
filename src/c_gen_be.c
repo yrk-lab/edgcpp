@@ -3226,6 +3226,50 @@ only if the Microsoft compiler is the generated code target.
 
 #if KENCC_IS_GENERATED_CODE_TARGET
 /*
+The template instances named in --kencc_extern_instances' file: as an
+explicit instantiation definition, this unit's definition is external
+(the build's prelink step names the instances that other units refer
+to but none defines, which a linker with COMDAT would have taken from
+any unit's copy).
+*/
+static char   **kencc_extern_names;
+static size_t kencc_n_extern_names = (size_t)-1;
+
+a_boolean kencc_is_extern_instance(a_const_char *name)
+{
+  size_t i;
+
+  if (kencc_n_extern_names == (size_t)-1) {
+    FILE   *f;
+    char   line[4096];
+    size_t cap = 0;
+    kencc_n_extern_names = 0;
+    if (kencc_extern_instances_file != NULL &&
+        (f = fopen(kencc_extern_instances_file, "r")) != NULL) {
+      while (fgets(line, (int)sizeof(line), f) != NULL) {
+        size_t n = strlen(line);
+        while (n > 0 && (line[n-1] == '\n' || line[n-1] == '\r')) line[--n] = 0;
+        if (n == 0) continue;
+        if (kencc_n_extern_names == cap) {
+          cap = cap ? 2 * cap : 64;
+          kencc_extern_names = (char **)realloc(kencc_extern_names,
+                                                cap * sizeof(char *));
+        }  /* if */
+        kencc_extern_names[kencc_n_extern_names] = (char *)malloc(n + 1);
+        strcpy(kencc_extern_names[kencc_n_extern_names++], line);
+      }  /* while */
+      (void)fclose(f);
+    }  /* if */
+  }  /* if */
+  if (name == NULL) return FALSE;
+  for (i = 0; i < kencc_n_extern_names; i++) {
+    if (strcmp(kencc_extern_names[i], name) == 0) return TRUE;
+  }  /* for */
+  return FALSE;
+}  /* kencc_is_extern_instance */
+
+
+/*
 The Plan 9 compilers cannot initialise a bit field.  In a packed struct
 (--kencc_packed_layout) a run of bit fields that share a container is
 put out as
@@ -11565,7 +11609,8 @@ declare_routine:
     }  /* if */
 #if IA64_ABI && KENCC_IS_GENERATED_CODE_TARGET
     if (rout->use_comdat && !building_runtime &&
-        !rout->explicit_instantiation) {
+        !rout->explicit_instantiation &&
+        !kencc_is_extern_instance(rout->source_corresp.name)) {
       /* The Plan 9 linkers have no COMDAT or weak symbols: give each
          translation unit its own copy.  The runtime library keeps its
          definitions external, as the only copy that other translation
