@@ -11624,6 +11624,16 @@ make_proxy_type_if_needed:
 #endif /* MICROSOFT_EXTENSIONS_ALLOWED */
             } else {
               /* A normal static data member (not an event or property). */
+              if (gpp_mode && var->initializer_in_class &&
+                  var->is_template_variable &&
+                  is_incomplete_array_type(var->type)) {
+                /* edg9: as for a qualified name (scan_identifier): the
+                   initializer gives the array its size, as g++ and clang
+                   do, e.g. "p->a" for "static inline const T a[] = {...};"
+                   bound to a span. */
+                ensure_inclass_static_member_constant_initializer_is_scanned(
+                                                                         var);
+              }  /* if */
               make_lvalue_variable_operand(
                               var,
                               &member_position,
@@ -40885,13 +40895,15 @@ if rescan_is_template_id is TRUE, and return the result in *operand
                The definition of S<int>::x is not required here (though in
                standard C++17 mode S<int>::x is, in fact, defined already). */
             expr_stack->fold_prvalue_if_possible = TRUE;
-            if (gpp_version_is(any_version) &&
-                var_ptr->is_constexpr && var_ptr->is_template_variable &&
+            if (gpp_mode &&  /* edg9: clang too, not just g++ */
+                var_ptr->is_template_variable &&
                 is_incomplete_array_type(var_ptr->type)) {
               /* In GNU C++ mode, the initializer may not have been
                  instantiated yet.  If the type of the variable is an array
                  of unspecified size, it must be done now to ensure we have
-                 the correct type for the expression. */
+                 the correct type for the expression.  edg9: an inline const
+                 member (not constexpr) too, as g++ and clang do it, e.g.
+                 "static inline const T a[] = {...};" bound to a span. */
               ensure_inclass_static_member_constant_initializer_is_scanned(
                                                                      var_ptr);
             }  /* if */
