@@ -8850,6 +8850,8 @@ for the variable.
 
 
 #if KENCC_IS_GENERATED_CODE_TARGET
+extern a_boolean kencc_is_shared_variable(a_variable_ptr v);	/* lower_il.c */
+
 static a_boolean kencc_constant_is_zero(a_constant_ptr con)
 /*
 Return TRUE if con is a scalar zero or an aggregate of nothing but
@@ -8863,6 +8865,17 @@ zeros (FALSE when unsure).
          elem = elem->next) {
       if (!kencc_constant_is_zero(elem)) return FALSE;
     }  /* for */
+    return TRUE;
+  }  /* if */
+  if (con->kind == (a_constant_repr_kind)ck_designator) {
+    return TRUE;  /* ottd: a position, not a value */
+  }  /* if */
+  if (con->kind == (a_constant_repr_kind)ck_init_repeat) {
+    return kencc_constant_is_zero(con->variant.init_repeat.constant);
+  }  /* if */
+  if (con->kind == (a_constant_repr_kind)ck_integer &&
+      cmplit_integer_constant(con, (a_host_large_integer)0) == 0) {
+    /* ottd: also a null pointer, (T *)0 (all bits zero here) */
     return TRUE;
   }  /* if */
   return is_zero_constant(con);
@@ -9040,7 +9053,11 @@ parameters.
 #endif /* GNU_EXTENSIONS_ALLOWED */
 #if KENCC_IS_GENERATED_CODE_TARGET
       if (variable->comdat_group != NULL && !building_runtime &&
-          !variable->explicit_instantiation) {
+          !variable->explicit_instantiation &&
+          /* ottd: not a class template's zero-initialized static data
+             member, which stays external (lower_il.c) */
+          !(kencc_is_shared_variable(variable) &&
+            (init_con == NULL || kencc_constant_is_zero(init_con)))) {
         /* The Plan 9 linkers have no COMDAT or weak symbols: give each
            translation unit its own copy (the first declaration is then a
            tentative definition).  The runtime library keeps its

@@ -33,6 +33,18 @@ lower_il.c -- Lower C++ intermediate language to C intermediate language.
 #include "il_walk.h"
 #if USE_X86_FUNCTION_MULTIVERSIONING
 #include "sys_predef.h"
+
+#if KENCC_IS_GENERATED_CODE_TARGET
+/* ottd: --instantiate local makes each unit's template instances
+   static, but their local statics must still be one object (a
+   ProviderManager's registry): treat the instance as one that may
+   exist in several copies, like an inline function, for its statics. */
+#define kencc_multiple_copies(r) \
+  (routine_might_exist_in_multiple_copies(r) || \
+   ((r)->is_template_function && !(r)->is_specialized))
+#else /* !KENCC_IS_GENERATED_CODE_TARGET */
+#define kencc_multiple_copies(r) routine_might_exist_in_multiple_copies(r)
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
 #endif /* USE_X86_FUNCTION_MULTIVERSIONING */
 
 #if PARENS_IN_IL
@@ -9833,6 +9845,83 @@ variable's mangled name.
 
 #endif /* LINKER_CAN_DISCARD_DUPLICATE_DEFINITIONS */
 
+#if KENCC_IS_GENERATED_CODE_TARGET
+/* The variables made external below, for c_gen_be.c (ottd) */
+static a_variable_ptr *kencc_shared;
+static size_t kencc_nshared, kencc_ashared;
+
+static void kencc_note_shared_variable(a_variable_ptr v)
+{
+  if (kencc_nshared == kencc_ashared) {
+    kencc_ashared = kencc_ashared ? 2*kencc_ashared : 64;
+    kencc_shared = (a_variable_ptr *)realloc(kencc_shared,
+                                     kencc_ashared * sizeof *kencc_shared);
+    if (kencc_shared == NULL) abort();
+  }  /* if */
+  kencc_shared[kencc_nshared++] = v;
+}  /* kencc_note_shared_variable */
+
+static a_boolean kencc_all_zero_constant(a_constant_ptr con);
+
+a_boolean kencc_is_shared_variable(a_variable_ptr v)
+/*
+TRUE if v, a COMDAT variable, is to be one object in the program rather
+than each unit's: one that starts out zero, such as a class template's
+static data member (noted below), an inline variable, a local static of
+an inline function or a template instance, or the guard of one.  A
+dynamic initialization runs under the guard (the Itanium ABI's, for
+every COMDAT variable so initialized), shared too, so only once; one
+with a nonzero constant initializer stays each unit's (vtables, type
+information, string literals).
+*/
+{
+  size_t i;
+  for (i = 0; i < kencc_nshared; i++) {
+    if (kencc_shared[i] == v) return TRUE;
+  }  /* for */
+  if (v->comdat_group != NULL &&
+      !v->is_thread_local &&
+      !(v->init_kind == (an_init_kind)initk_static &&
+        !kencc_all_zero_constant(v->initializer.constant))) {
+    /* (A dynamic initialization runs in the function, under the
+       guard, which is shared too; c_gen_be.c still keeps static one
+       put out with a nonzero initializer.) */
+    return TRUE;
+  }  /* if */
+  return FALSE;
+}  /* kencc_is_shared_variable */
+
+static a_boolean kencc_all_zero_constant(a_constant_ptr con)
+/*
+TRUE if con, a static initializer, is zero throughout.
+*/
+{
+  if (con == NULL) return FALSE;
+  if (con->kind == (a_constant_repr_kind)ck_aggregate) {
+    for (con = con->variant.aggregate.first_constant; con != NULL;
+         con = con->next) {
+      if (!kencc_all_zero_constant(con)) return FALSE;
+    }  /* for */
+    return TRUE;
+  } else if (con->kind == (a_constant_repr_kind)ck_init_repeat) {
+    return kencc_all_zero_constant(con->variant.init_repeat.constant);
+  }  /* if */
+  if (con->kind == (a_constant_repr_kind)ck_designator) {
+    return TRUE;  /* ottd: a position, not a value */
+  }  /* if */
+  if (con->kind == (a_constant_repr_kind)ck_init_repeat) {
+    return kencc_all_zero_constant(con->variant.init_repeat.constant);
+  }  /* if */
+  if (con->kind == (a_constant_repr_kind)ck_integer &&
+      cmplit_integer_constant(con, (a_host_large_integer)0) == 0) {
+    /* ottd: also a null pointer, (T *)0 (all bits zero here) */
+    return TRUE;
+  }  /* if */
+  return is_zero_constant(con);
+}  /* kencc_all_zero_constant */
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
+
+
 static void lower_variable(a_variable_ptr variable)
 /*
 Do IL lowering of the indicated variable and everything under it.
@@ -9890,6 +9979,30 @@ Do IL lowering of the indicated variable and everything under it.
       }  /* if */
       variable->init_kind = (an_init_kind)initk_none;
     }  /* if */
+#if KENCC_IS_GENERATED_CODE_TARGET
+    /* ottd: --instantiate local gives each unit its own copy of a class
+       template's static data members, but some must be one object:
+       libc++'s locale::id members (collate<char>::id numbers a facet).
+       One that is zero to start with goes back to external linkage, a
+       COMDAT variable that c_gen_be.c puts out uninitialized and
+       external (zz-ottd-tvar.diff), which Plan 9's linkers merge. */
+    if (variable->template_info != NULL &&
+        !variable->promoted_local_static &&
+        variable->storage_class == (a_storage_class)sc_static &&
+        variable->source_corresp.name_linkage ==
+                                      (a_name_linkage_kind)nlk_internal &&
+        !contains_ptr_to_data_member(variable->type) &&
+        (variable->init_kind == (an_init_kind)initk_none ||
+         variable->init_kind == (an_init_kind)initk_zero ||
+         variable->init_kind == (an_init_kind)initk_dynamic ||
+         (variable->init_kind == (an_init_kind)initk_static &&
+          kencc_all_zero_constant(variable->initializer.constant)))) {
+      variable->storage_class = (a_storage_class)sc_unspecified;
+      variable->source_corresp.name_linkage =
+                                 (a_name_linkage_kind)nlk_cplusplus_external;
+      kencc_note_shared_variable(variable);
+    }  /* if */
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
     if (variable->source_corresp.name_linkage ==
                                            (a_name_linkage_kind)nlk_internal &&
         variable->source_corresp.name != NULL &&
@@ -21638,7 +21751,7 @@ been removed from the scope variables list).
   variable->source_corresp.is_local_to_function = FALSE;
   clear_local_scope_ref_if_present(&variable->source_corresp);
   if (has_name(variable) && !is_empty_pack_parameter(variable) &&
-      routine_might_exist_in_multiple_copies(routine)) {
+      kencc_multiple_copies(routine)) {
     /* A routine whose body might exist in multiple copies, such as
        an extern inline routine.  Make the promoted variable externally
        visible.  This uses the relaxed ref/def model for externals. */
@@ -21975,7 +22088,7 @@ part of the lowering of the file scope memory region.
   } else
 #endif /* PROMOTE_LOCAL_ENTITIES_TO_FILE_SCOPE */
   /* Do not insert code here. */
-  if (routine_might_exist_in_multiple_copies(routine)) {
+  if (kencc_multiple_copies(routine)) {
     /* Promote static variables out of a function that might exist in
        multiple copies, such as an extern inline routine, making
        them external so the same ones are accessed from all copies of the
