@@ -10319,6 +10319,18 @@ not include the function scope memory region, if any.
   if (!visited_yet(routine)) {
     check_assertion(!ignore_routine_in_back_end(routine));
     mark_as_visited(routine);
+#if KENCC_IS_GENERATED_CODE_TARGET
+    /* A thunk took its storage class from the routine it adjusts for
+       when it was made, before --instantiate local made that routine
+       static: give it the routine's, or each unit defines it
+       externally and the program does not link. */
+    if (routine->overriding_function_for_wrapper != NULL &&
+        routine->overriding_function_for_wrapper->storage_class ==
+                                              (a_storage_class)sc_static) {
+      routine->storage_class = (a_storage_class)sc_static;
+      routine->source_corresp.name_linkage = (a_name_linkage_kind)nlk_internal;
+    }  /* if */
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
     lower_source_correspondence(&routine->source_corresp);
 #if LOWER_VARIABLE_LENGTH_ARRAYS
     if (vla_enabled) {
