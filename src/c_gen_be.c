@@ -3811,7 +3811,7 @@ final semicolon if output_final_semi is TRUE.
 
   if (start_unreferenced_bracket(&type->source_corresp, (a_boolean *)NULL)) {
     a_targ_alignment  pack_alignment = get_pack_alignment(type);
-    if (pack_alignment != 0
+    if (pack_alignment != 0 && !kencc_packed_layout
 #if GNU_EXTENSIONS_ALLOWED
         && !(gcc_or_clang_is_generated_code_target && pack_alignment == 1 &&
              type->variant.class_struct_union.is_packed)
