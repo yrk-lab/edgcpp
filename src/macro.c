@@ -11040,12 +11040,18 @@ from the front end to the runtime.
   /* Can the front end use _Float16? */
   enter_predef_num_macro_noredef(HOST_HAS_FLOAT16_TYPE,
                                  "__EDG_HOST_HAS_FLOAT16_TYPE");
+#if KENCC_IS_GENERATED_CODE_TARGET
+  /* Not for the Plan 9 compilers, on any host (cmd_line.c). */
+  enter_predef_num_macro_noredef(0, "__EDG_FLOAT80_ENABLING_POSSIBLE");
+  enter_predef_num_macro_noredef(0, "__EDG_FLOAT128_ENABLING_POSSIBLE");
+#else /* !KENCC_IS_GENERATED_CODE_TARGET */
   /* Can the front end use __float80? */
   enter_predef_num_macro_noredef(FLOAT80_ENABLING_POSSIBLE,
                                  "__EDG_FLOAT80_ENABLING_POSSIBLE");
   /* Can the front end use __float128? */
   enter_predef_num_macro_noredef(FLOAT128_ENABLING_POSSIBLE,
                                  "__EDG_FLOAT128_ENABLING_POSSIBLE");
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
   /* Does the front end support 128-bit integers? */
   enter_predef_num_macro_noredef(INT128_EXTENSIONS_ALLOWED,
                                  "__EDG_INT128_EXTENSIONS_ALLOWED");

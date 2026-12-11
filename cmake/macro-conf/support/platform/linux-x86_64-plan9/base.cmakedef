@@ -1,0 +1,20 @@
+# A Linux x86_64 host whose named target configurations are the
+# data models of the Plan 9 compilers: cpfe --target plan9_amd64 etc.
+import <support/platform/linux/base>
+import <support/arch/x86_64/base>
+
+# The host itself stays the legacy configuration.
+INT128_EXTENSIONS_ALLOWED=1
+LEGACY_TARGET_CONFIGURATION_NAME="linux_x86_64"
+
+import <support/target/plan9_amd64/base>
+TARGET_CONFIGURATION_1=plan9_amd64
+
+import <support/target/plan9_386/base>
+TARGET_CONFIGURATION_2=plan9_386
+
+import <support/target/plan9_arm64/base>
+TARGET_CONFIGURATION_3=plan9_arm64
+
+import <support/target/plan9_arm/base>
+TARGET_CONFIGURATION_4=plan9_arm

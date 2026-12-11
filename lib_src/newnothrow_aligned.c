@@ -18,7 +18,7 @@ extern "C" STD_NAMESPACE::new_handler _new_handler;
 
 /* Note that operator new is not in the std namespace. */
 
-#ifdef __STDCPP_DEFAULT_NEW_HANDLER__
+#ifdef __STDCPP_DEFAULT_NEW_ALIGNMENT__
 
 static a_boolean call_new_handler()
 /*
@@ -74,7 +74,7 @@ calls of operator new.
   void *ptr;
 
   if (size == 0) size = 1;
-  while ((ptr = (void *)__EDG_ALIGNED_MALLOC(ptr, (size_t)align, size))) ==
+  while ((ptr = (void *)__EDG_ALIGNED_MALLOC(ptr, (size_t)align, size)) ==
                                                                         NULL) {
     if (_new_handler != NULL) {
       /* Call the new handler.  The call_new_handler will return TRUE if

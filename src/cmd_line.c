@@ -808,6 +808,14 @@ Initialize the option information table.
   add_option_description(optk_building_runtime, "building_runtime", '\0',
                          /*value=*/TRUE, /*arg_required=*/FALSE,
                          pchek_command_line);
+#if KENCC_IS_GENERATED_CODE_TARGET
+  add_option_description(optk_kencc_size_checks, "kencc_size_checks", '\0',
+                         /*value=*/TRUE, /*arg_required=*/FALSE,
+                         pchek_command_line);
+  add_option_description(optk_kencc_size_checks, "no_kencc_size_checks",
+                         '\0', /*value=*/FALSE, /*arg_required=*/FALSE,
+                         pchek_command_line);
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
 #if BOOL_ENABLING_POSSIBLE
   add_option_description(optk_bool_is_keyword, "bool",
                          '\0', /*value=*/TRUE, /*arg_required=*/FALSE,
@@ -11510,6 +11518,12 @@ enable_microsoft_mode:
         check_assertion(opt_value == TRUE);
         building_runtime = TRUE;
         break;
+#if KENCC_IS_GENERATED_CODE_TARGET
+      case optk_kencc_size_checks:
+        /* Check the size of each struct in the generated C, or not. */
+        kencc_size_checks = opt_value;
+        break;
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
       case optk_bool_is_keyword:
         /* bool is or is not a keyword. */
         bool_is_keyword = opt_value;
@@ -12812,6 +12826,13 @@ enable_microsoft_mode:
     float128_enabled = TRUE;
   }  /* if */
 #endif /* FLOAT128_ENABLING_POSSIBLE */
+#if KENCC_IS_GENERATED_CODE_TARGET
+  /* The Plan 9 compilers have neither __float80 nor __float128.  Off
+     whatever the host can do, so that a front end built on any host
+     puts out the same C (the runtime's type_info for them included). */
+  float80_enabled = FALSE;
+  float128_enabled = FALSE;
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
 #if RUNTIME_SUPPORTS_SIZED_DEALLOCATION
   if (building_runtime) {
     if (cpp14_mode) {
@@ -13565,6 +13586,9 @@ variables declared in cmd_line.h.
   require_func_prototypes = TRUE;
   allow_nonconst_ref_anachronism = DEFAULT_ALLOW_NONCONST_REF_ANACHRONISM;
   building_runtime = FALSE;
+#if KENCC_IS_GENERATED_CODE_TARGET
+  kencc_size_checks = TRUE;
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
   remove_unneeded_entities = DEFAULT_REMOVE_UNNEEDED_ENTITIES;
   use_nonstandard_for_init_scope = DEFAULT_USE_NONSTANDARD_FOR_INIT_SCOPE;
   microsoft_type_dependent_for_init_scope = FALSE;

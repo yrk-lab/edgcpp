@@ -6372,6 +6372,29 @@ definition of the "primary" virtual function table.
 }  /* primary_vtbl_var_for_class */
 
 
+#if KENCC_IS_GENERATED_CODE_TARGET
+a_boolean kencc_key_function_defined_here(a_type_ptr type)
+/*
+Return TRUE if type is a class whose key function (the decider function
+for its virtual function table) is defined in this compilation with
+external linkage.  Its virtual function table and typeinfo are then
+defined here only, and the Plan 9 compilers, which have no COMDAT, get
+them as ordinary external definitions rather than a copy in each
+compilation that would be invisible to the others.
+*/
+{
+  a_routine_ptr routine;
+
+  type = skip_typerefs(type);
+  if (!is_class_struct_union_type(type)) return FALSE;
+  routine = vtbl_decider_function_for_class(type, (a_boolean *)NULL);
+  return routine != NULL &&
+         routine->function_def_number != NULL_function_def_number &&
+         routine->source_corresp.name_linkage !=
+                                           (a_name_linkage_kind)nlk_internal;
+}  /* kencc_key_function_defined_here */
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
+
 static a_boolean virtual_function_table_should_be_defined_here(
                                                   a_type_ptr    class_type,
                                                   a_boolean     *force_static,
@@ -8006,6 +8029,9 @@ for the same virtual function table variable; see note below.
       if (ctor_bcp == NULL) {
         /* A normal (non-construction) vtable. */
 #if IA64_ABI
+#if KENCC_IS_GENERATED_CODE_TARGET
+        if (!kencc_key_function_defined_here(class_type))
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
         put_variable_into_comdat_group(vtbl_var);
 #endif /* IA64_ABI */
       } else {

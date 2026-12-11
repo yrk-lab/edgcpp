@@ -26902,6 +26902,24 @@ C++11 standard [expr.unary.noexcept].
 }  /* expr_might_throw */
 
 
+#if KENCC_IS_GENERATED_CODE_TARGET
+a_boolean statement_might_throw(a_statement_ptr statement)
+/*
+Return TRUE if executing the given statement (with what it contains)
+might cause an exception to be thrown, as expr_might_throw does for an
+expression.
+*/
+{
+  an_expr_or_stmt_traversal_block tblock;
+
+  if (!exceptions_enabled) return FALSE;
+  set_up_might_throw_traversal_block(&tblock);
+  traverse_statement(statement, &tblock);
+  return tblock.result;
+}  /* statement_might_throw */
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
+
+
 a_boolean dynamic_init_might_throw(a_dynamic_init_ptr dip)
 /*
 Return TRUE if evaluating the given initialization might cause an exception to

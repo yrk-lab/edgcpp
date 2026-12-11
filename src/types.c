@@ -19797,8 +19797,10 @@ conventions of Microsoft's bit-field allocation scheme.
     compat = FALSE;
   } else {
     /* Whether or not the integral types are identical, container-type
-       compatibility only requires that the sizes be the same. */
-    compat = (tp1->size == tp2->size);
+       compatibility only requires that the sizes be the same.  With a
+       fixed container size (the Plan 9 compilers', where every bit field
+       is in an int) every container is the same. */
+    compat = (tp1->size == tp2->size || targ_bit_field_container_size > 0);
   }  /* if */
   return compat;
 }  /* compatible_ms_bit_field_container_types */

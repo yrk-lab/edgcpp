@@ -168,6 +168,9 @@ enum an_option_kind {
   optk_no_preproc_only,
   optk_rtti,
   optk_building_runtime,
+#if KENCC_IS_GENERATED_CODE_TARGET
+  optk_kencc_size_checks,
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
   optk_bool_is_keyword,
   optk_array_new_and_delete,
   optk_explicit,
@@ -2124,6 +2127,15 @@ EXTERN_THREAD a_boolean
                 allow_nonconst_ref_anachronism;
                         /* TRUE if a reference to nonconst can be bound to
 			   a class rvalue. */
+
+#if KENCC_IS_GENERATED_CODE_TARGET
+EXTERN_THREAD a_boolean
+		kencc_size_checks;
+			/* TRUE if each struct the C back end puts out is
+			   followed by a check that the Plan 9 compiler
+			   gives it the front end's size (the default;
+			   --no_kencc_size_checks turns them off). */
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
 
 EXTERN_THREAD a_boolean
 		building_runtime;
