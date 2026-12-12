@@ -7728,6 +7728,17 @@ end_arg_expansion:;
            not in the table of builtin functions, but are implemented by the
            front end). */
         strcpy(repl_text, "1");
+#if KENCC_IS_GENERATED_CODE_TARGET
+        /* The generated C passes these to the C compiler, which (6c) has
+           none of them: the overflow and carry builtins and the x86 ones.  Saying so lets
+           programs take their portable path. */
+        if (strstr(builtin_name, "_overflow") != NULL ||
+            strncmp(builtin_name, "__builtin_addc", 14) == 0 ||
+            strncmp(builtin_name, "__builtin_subc", 14) == 0 ||
+            strncmp(builtin_name, "__builtin_ia32_", 15) == 0) {
+          strcpy(repl_text, "0");
+        }  /* if */
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
       } else {
         strcpy(repl_text, "0");
       }  /* if */
@@ -11040,12 +11051,18 @@ from the front end to the runtime.
   /* Can the front end use _Float16? */
   enter_predef_num_macro_noredef(HOST_HAS_FLOAT16_TYPE,
                                  "__EDG_HOST_HAS_FLOAT16_TYPE");
+#if KENCC_IS_GENERATED_CODE_TARGET
+  /* Not for the Plan 9 compilers, on any host (cmd_line.c). */
+  enter_predef_num_macro_noredef(0, "__EDG_FLOAT80_ENABLING_POSSIBLE");
+  enter_predef_num_macro_noredef(0, "__EDG_FLOAT128_ENABLING_POSSIBLE");
+#else /* !KENCC_IS_GENERATED_CODE_TARGET */
   /* Can the front end use __float80? */
   enter_predef_num_macro_noredef(FLOAT80_ENABLING_POSSIBLE,
                                  "__EDG_FLOAT80_ENABLING_POSSIBLE");
   /* Can the front end use __float128? */
   enter_predef_num_macro_noredef(FLOAT128_ENABLING_POSSIBLE,
                                  "__EDG_FLOAT128_ENABLING_POSSIBLE");
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
   /* Does the front end support 128-bit integers? */
   enter_predef_num_macro_noredef(INT128_EXTENSIONS_ALLOWED,
                                  "__EDG_INT128_EXTENSIONS_ALLOWED");

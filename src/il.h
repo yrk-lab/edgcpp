@@ -1984,6 +1984,9 @@ extern a_boolean expr_has_reference_to_routine_scope_variable(
 extern a_variable_ptr get_routine_scope_variable_found(void);
 
 extern a_boolean expr_might_throw(an_expr_node_ptr expr);
+#if KENCC_IS_GENERATED_CODE_TARGET
+extern a_boolean statement_might_throw(a_statement_ptr statement);
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
 
 extern a_boolean dynamic_init_might_throw(a_dynamic_init_ptr expr);
 
@@ -4221,6 +4224,9 @@ extern void attach_dynamic_init_lifetimes(
 
 extern void clear_variable_definition(a_variable_ptr variable);
 
+#if KENCC_IS_GENERATED_CODE_TARGET
+extern a_boolean kencc_key_function_defined_here(a_type_ptr type);
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
 extern a_routine_ptr vtbl_decider_function_for_class(a_type_ptr class_type,
                                                      a_boolean  *unknown);
 

@@ -1260,6 +1260,17 @@ variable is returned.
   /* The variable is always a COMDAT even if the associated typeinfo
      is static, unless it contains a reference to a local type. */
   use_comdat = type_is_externally_visible(type);
+#if KENCC_IS_GENERATED_CODE_TARGET
+  if (kencc_key_function_defined_here(type)) {
+    /* Defined here only: external, not a COMDAT. */
+    typeinfo_name_var = make_lowered_variable(
+                                       mangled_typeinfo_string_name(type),
+                                       /*already_il_name=*/FALSE, var_type,
+                                       (a_storage_class)sc_unspecified);
+    use_comdat = FALSE;
+    goto kencc_name_var_made;
+  }  /* if */
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
   var_name = mangled_typeinfo_string_name(type);
   typeinfo_name_var = make_lowered_variable(var_name, 
                                             /*already_il_name=*/FALSE,
@@ -1267,6 +1278,9 @@ variable is returned.
                                             use_comdat ?
                                               (a_storage_class)sc_unspecified :
                                               (a_storage_class)sc_static);
+#if KENCC_IS_GENERATED_CODE_TARGET
+kencc_name_var_made:
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
   typeinfo_name_var->source_corresp.name_has_been_mangled = TRUE;
   set_variable_address_constant(typeinfo_name_var, constant, 
                                 /*set_address_taken_flag=*/TRUE);
@@ -1515,7 +1529,11 @@ typeinfo variable in a COMDAT group.
     }  /* if */
 #endif /* ONE_INSTANTIATION_PER_OBJECT */
 #if IA64_ABI
-    if (use_comdat) {
+    if (use_comdat
+#if KENCC_IS_GENERATED_CODE_TARGET
+        && !kencc_key_function_defined_here(type)
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
+        ) {
       put_variable_into_comdat_group(typeinfo_var);
     }  /* if */
 #endif /* IA64_ABI */
@@ -2161,6 +2179,26 @@ Return TRUE if type's typeinfo is always defined in the runtime library.
   return result;
 }  /* typeinfo_is_defined_in_runtime */
 
+#if KENCC_IS_GENERATED_CODE_TARGET
+
+static a_boolean is_runtime_typeinfo_unit(void)
+/*
+Return TRUE if this translation unit is the runtime library's typeinfo.c,
+which defines the typeinfo of every type that typeinfo_is_defined_in_runtime
+covers (see __gen_dummy_typeinfos there).  The Plan 9 linkers have no
+COMDAT, so the runtime defines each of them once, there, and other parts of
+the runtime refer to them, as user code does.
+*/
+{
+  a_const_char *name = primary_source_file_name, *slash;
+
+  slash = strrchr(name, '/');
+  if (slash != NULL) name = slash + 1;
+  return strcmp(name, "typeinfo.c") == 0;
+}  /* is_runtime_typeinfo_unit */
+
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
+
 #endif /* IA64_ABI */
 
 a_variable_ptr make_typeinfo_var(a_type_ptr type)
@@ -2236,7 +2274,11 @@ pointers-to-members).
       define_now = FALSE;
 #else /* IA64_ABI */
       /* IA-64 implementation. */
-      if (!building_runtime && typeinfo_is_defined_in_runtime(type)) {
+      if ((!building_runtime
+#if KENCC_IS_GENERATED_CODE_TARGET
+           || !is_runtime_typeinfo_unit()
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
+          ) && typeinfo_is_defined_in_runtime(type)) {
         /* These types are always defined in the runtime library, so they
            are not generated here. */
         define_now = FALSE;
@@ -4927,7 +4969,19 @@ statement if necessary.
     /* In the case where we're building the runtime library, don't take
        action on the exception specification (if any).  That's to prevent
        problems when the runtime library explicitly calls std::terminate(). */
-  } else if (tsp != NULL && !tsp->throw_any) {
+  } else if (tsp != NULL && !tsp->throw_any
+#if KENCC_IS_GENERATED_CODE_TARGET
+             /* A noexcept function whose body cannot throw (no call of
+                a function that may, no throw, no local to destroy, no
+                try) needs no entry: nothing can reach it to call
+                terminate.  Most of libc++'s noexcept functions are such
+                leaves, and the entry is a push and a pop on every call. */
+             && !(tsp->is_noexcept && scope->assoc_block != NULL &&
+                  !has_destructions(scope->lifetime) &&
+                  !routine->contains_try_block &&
+                  !statement_might_throw(scope->assoc_block))
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
+             ) {
     /* The routine has an exception specification that the runtime library
        needs to know about.  (A null pointer means the function can throw
        anything.)  The noexcept(false) case is treated similarly (as is

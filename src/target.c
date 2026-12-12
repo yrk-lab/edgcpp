@@ -655,10 +655,13 @@ are diagnosed.
     }  /* if */
   }
 #endif /* IA64_ABI && DO_IL_LOWERING */
+  /* A fixed container size is allowed too: the Plan 9 compilers allocate
+     bit fields as Microsoft's do, but every container is an int
+     (compatible_ms_bit_field_container_types). */
   if (targ_microsoft_bit_field_allocation &&
-      targ_bit_field_container_size != -1) {
+      targ_bit_field_container_size == 0) {
     internal_error("check_target_config: targ_microsoft_bit_field_allocation "
-                      "must be -1 when targ_bit_field_container_size is TRUE");
+                      "needs a container size other than 0");
   }  /* if */
 #if ABI_COMPATIBILITY_VERSION <= 241
   check_assertion(!targ_optimize_empty_base_class_layout);

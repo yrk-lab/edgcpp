@@ -7478,7 +7478,13 @@ cases).
   set_routine_declared_type(rout_ptr, tip->declared_type);
 #endif /* GENERATE_SOURCE_SEQUENCE_LISTS */
   /* Set the linkage and storage class. */
-  if (instantiation_mode == tim_local) {
+  if (instantiation_mode == tim_local
+#if KENCC_IS_GENERATED_CODE_TARGET
+      /* An explicit instantiation definition is the one copy other
+         translation units link with (EDG's own ifc_modules_templ.c). */
+      && !tip->explicit_instantiation
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
+      ) {
     /* Put out template function as internally linked. */
     rout_ptr->storage_class = sc_static;
     rout_ptr->source_corresp.name_linkage = nlk_internal;
@@ -7834,7 +7840,12 @@ expression context) rather than a declaration.
     goto done;
   }  /* if */
   ++(tssp_of_prototype->pending_instantiations);
-  if (instantiation_mode == tim_local) {
+  if (instantiation_mode == tim_local
+#if KENCC_IS_GENERATED_CODE_TARGET
+      /* As for functions (instantiate_template_function_full). */
+      && !tip->explicit_instantiation
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
+      ) {
     /* In -tlocal mode, put out the variable with internal linkage. */
     var_ptr->storage_class = sc_static;
     var_ptr->source_corresp.name_linkage = nlk_internal;

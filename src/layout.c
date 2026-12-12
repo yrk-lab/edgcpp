@@ -5407,8 +5407,10 @@ of the front end.
 */
 {
   avail_pack_alignment_stack_entries = NULL;
+  /* A fixed container size is allowed too (target.c,
+     check_target_config). */
   check_assertion_str2(!targ_microsoft_bit_field_allocation ||
-                              (targ_bit_field_container_size < 0),
+                              (targ_bit_field_container_size != 0),
                        "layout_init: inconsistent configuration",
                        "for bit field allocation");
 }  /* layout_init */

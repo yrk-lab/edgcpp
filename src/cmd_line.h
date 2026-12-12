@@ -168,6 +168,12 @@ enum an_option_kind {
   optk_no_preproc_only,
   optk_rtti,
   optk_building_runtime,
+#if KENCC_IS_GENERATED_CODE_TARGET
+  optk_kencc_size_checks,
+  optk_kencc_packed_layout,
+  optk_kencc_extern_instances,
+  optk_kencc_dupok,
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
   optk_bool_is_keyword,
   optk_array_new_and_delete,
   optk_explicit,
@@ -2124,6 +2130,39 @@ EXTERN_THREAD a_boolean
                 allow_nonconst_ref_anachronism;
                         /* TRUE if a reference to nonconst can be bound to
 			   a class rvalue. */
+
+#if KENCC_IS_GENERATED_CODE_TARGET
+EXTERN_THREAD a_boolean
+		kencc_size_checks;
+			/* TRUE if each struct the C back end puts out is
+			   followed by a check that the Plan 9 compiler
+			   gives it the front end's size (the default;
+			   --no_kencc_size_checks turns them off). */
+EXTERN_THREAD a_boolean
+		kencc_packed_layout;
+			/* TRUE if structs are laid out as the target's
+			   usual ABI does (no minimum struct alignment) and
+			   the generated C is compiled under "#pragma pack on"
+			   with every byte of padding written out
+			   (--kencc_packed_layout). */
+EXTERN_THREAD a_const_char
+		*kencc_extern_instances_file;
+			/* A file of the template instances (mangled names,
+			   one a line) this unit puts out as external
+			   definitions for the others, rather than as its own
+			   static copies (--kencc_extern_instances; written by
+			   the build's prelink step), or NULL. */
+EXTERN_THREAD a_boolean
+		kencc_dupok;
+			/* TRUE if COMDAT entities (inline functions,
+			   template instances, vtables and typeinfo of
+			   classes without a key function) are external
+			   definitions, each after a "#pragma dupok name"
+			   that lets the Plan 9 loaders keep one copy in
+			   the program (--kencc_dupok); FALSE if each unit
+			   has its own static copy, for compilers without
+			   the pragma. */
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
 
 EXTERN_THREAD a_boolean
 		building_runtime;
