@@ -1795,6 +1795,14 @@ initialization (when ipdp->array_element_sequence is TRUE).
        (copy or other) is involved because we have this kind of dynamic
        initialization. */
     op = (an_expr_operator_kind)(array_assignment ? eok_bassign : eok_assign);
+#if KENCC_IS_GENERATED_CODE_TARGET
+    if (!array_assignment && init_val_node->is_lvalue) {
+      /* An inlined call can leave an lvalue: f's body put in for f(x)
+         in "return f(x);" when f returns a struct and only throws.
+         Copy it bitwise, as add_bitwise_copy does an lvalue. */
+      op = (an_expr_operator_kind)eok_bassign;
+    }  /* if */
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
     if (needs_cast_because_type_has_param_passed_via_cctor(entity_type)) {
       /* If the entity being assigned has a type that contains a
          function with a parameter that is passed via a copy constructor,
