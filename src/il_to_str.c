@@ -6172,6 +6172,17 @@ it represents a backing expression for the floating-point constant value.
                    "(__extension__ 0x1.0p", (2 * max_exp - 1), suffix, "))");
     } else
 #endif /* (BACK_END_IS_C_GEN_BE || BACK_END_IS_CP_GEN_BE) && BUILTIN_... */
+#if KENCC_IS_GENERATED_CODE_TARGET
+    if (TRUE) {
+      /* Plan 9's compilers refuse x/0.0 and trap folding an overflow:
+         read the runtime's (edg9 rt; declared by the prelude). */
+      if (not_a_number) {
+        buf.reset_to("(__edg9_nan)");
+      } else {
+        buf.reset_to("(", (neg_infinity ? "-" : ""), "__edg9_inf)");
+      }  /* if */
+    } else
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
     {
       buf.reset_to("(", dividend, suffix, "/", "0.0", suffix, ")");
     }  /* if */

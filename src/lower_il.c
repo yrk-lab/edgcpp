@@ -33,6 +33,18 @@ lower_il.c -- Lower C++ intermediate language to C intermediate language.
 #include "il_walk.h"
 #if USE_X86_FUNCTION_MULTIVERSIONING
 #include "sys_predef.h"
+
+#if KENCC_IS_GENERATED_CODE_TARGET
+/* ottd: --instantiate local makes each unit's template instances
+   static, but their local statics must still be one object (a
+   ProviderManager's registry): treat the instance as one that may
+   exist in several copies, like an inline function, for its statics. */
+#define kencc_multiple_copies(r) \
+  (routine_might_exist_in_multiple_copies(r) || \
+   ((r)->is_template_function && !(r)->is_specialized))
+#else /* !KENCC_IS_GENERATED_CODE_TARGET */
+#define kencc_multiple_copies(r) routine_might_exist_in_multiple_copies(r)
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
 #endif /* USE_X86_FUNCTION_MULTIVERSIONING */
 
 #if PARENS_IN_IL
@@ -6372,6 +6384,29 @@ definition of the "primary" virtual function table.
 }  /* primary_vtbl_var_for_class */
 
 
+#if KENCC_IS_GENERATED_CODE_TARGET
+a_boolean kencc_key_function_defined_here(a_type_ptr type)
+/*
+Return TRUE if type is a class whose key function (the decider function
+for its virtual function table) is defined in this compilation with
+external linkage.  Its virtual function table and typeinfo are then
+defined here only, and the Plan 9 compilers, which have no COMDAT, get
+them as ordinary external definitions rather than a copy in each
+compilation that would be invisible to the others.
+*/
+{
+  a_routine_ptr routine;
+
+  type = skip_typerefs(type);
+  if (!is_class_struct_union_type(type)) return FALSE;
+  routine = vtbl_decider_function_for_class(type, (a_boolean *)NULL);
+  return routine != NULL &&
+         routine->function_def_number != NULL_function_def_number &&
+         routine->source_corresp.name_linkage !=
+                                           (a_name_linkage_kind)nlk_internal;
+}  /* kencc_key_function_defined_here */
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
+
 static a_boolean virtual_function_table_should_be_defined_here(
                                                   a_type_ptr    class_type,
                                                   a_boolean     *force_static,
@@ -8006,6 +8041,9 @@ for the same virtual function table variable; see note below.
       if (ctor_bcp == NULL) {
         /* A normal (non-construction) vtable. */
 #if IA64_ABI
+#if KENCC_IS_GENERATED_CODE_TARGET
+        if (!kencc_key_function_defined_here(class_type))
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
         put_variable_into_comdat_group(vtbl_var);
 #endif /* IA64_ABI */
       } else {
@@ -8018,7 +8056,15 @@ for the same virtual function table variable; see note below.
 #if IA64_ABI
         /* For a construction vtable, put the variable into the COMDAT named
            for the primary vtable for the class. */
+#if KENCC_IS_GENERATED_CODE_TARGET
+        /* Under kencc the primary vtable of a class whose key function is
+           defined here is in no COMDAT group (see above): nor is this. */
+        check_assertion(primary_vtbl->comdat_group != NULL ||
+                        kencc_key_function_defined_here(
+                                              ctor_bcp->derived_class));
+#else /* !KENCC_IS_GENERATED_CODE_TARGET */
         check_assertion(primary_vtbl->comdat_group != NULL);
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
         vtbl_var->comdat_group = primary_vtbl->comdat_group;
 #endif /* IA64_ABI */
       }  /* if */
@@ -9807,6 +9853,83 @@ variable's mangled name.
 
 #endif /* LINKER_CAN_DISCARD_DUPLICATE_DEFINITIONS */
 
+#if KENCC_IS_GENERATED_CODE_TARGET
+/* The variables made external below, for c_gen_be.c (ottd) */
+static a_variable_ptr *kencc_shared;
+static size_t kencc_nshared, kencc_ashared;
+
+static void kencc_note_shared_variable(a_variable_ptr v)
+{
+  if (kencc_nshared == kencc_ashared) {
+    kencc_ashared = kencc_ashared ? 2*kencc_ashared : 64;
+    kencc_shared = (a_variable_ptr *)realloc(kencc_shared,
+                                     kencc_ashared * sizeof *kencc_shared);
+    if (kencc_shared == NULL) abort();
+  }  /* if */
+  kencc_shared[kencc_nshared++] = v;
+}  /* kencc_note_shared_variable */
+
+static a_boolean kencc_all_zero_constant(a_constant_ptr con);
+
+a_boolean kencc_is_shared_variable(a_variable_ptr v)
+/*
+TRUE if v, a COMDAT variable, is to be one object in the program rather
+than each unit's: one that starts out zero, such as a class template's
+static data member (noted below), an inline variable, a local static of
+an inline function or a template instance, or the guard of one.  A
+dynamic initialization runs under the guard (the Itanium ABI's, for
+every COMDAT variable so initialized), shared too, so only once; one
+with a nonzero constant initializer stays each unit's (vtables, type
+information, string literals).
+*/
+{
+  size_t i;
+  for (i = 0; i < kencc_nshared; i++) {
+    if (kencc_shared[i] == v) return TRUE;
+  }  /* for */
+  if (v->comdat_group != NULL &&
+      !v->is_thread_local &&
+      !(v->init_kind == (an_init_kind)initk_static &&
+        !kencc_all_zero_constant(v->initializer.constant))) {
+    /* (A dynamic initialization runs in the function, under the
+       guard, which is shared too; c_gen_be.c still keeps static one
+       put out with a nonzero initializer.) */
+    return TRUE;
+  }  /* if */
+  return FALSE;
+}  /* kencc_is_shared_variable */
+
+static a_boolean kencc_all_zero_constant(a_constant_ptr con)
+/*
+TRUE if con, a static initializer, is zero throughout.
+*/
+{
+  if (con == NULL) return FALSE;
+  if (con->kind == (a_constant_repr_kind)ck_aggregate) {
+    for (con = con->variant.aggregate.first_constant; con != NULL;
+         con = con->next) {
+      if (!kencc_all_zero_constant(con)) return FALSE;
+    }  /* for */
+    return TRUE;
+  } else if (con->kind == (a_constant_repr_kind)ck_init_repeat) {
+    return kencc_all_zero_constant(con->variant.init_repeat.constant);
+  }  /* if */
+  if (con->kind == (a_constant_repr_kind)ck_designator) {
+    return TRUE;  /* ottd: a position, not a value */
+  }  /* if */
+  if (con->kind == (a_constant_repr_kind)ck_init_repeat) {
+    return kencc_all_zero_constant(con->variant.init_repeat.constant);
+  }  /* if */
+  if (con->kind == (a_constant_repr_kind)ck_integer &&
+      cmplit_integer_constant(con, (a_host_large_integer)0) == 0) {
+    /* ottd: also a null pointer, (T *)0 (all bits zero here) */
+    return TRUE;
+  }  /* if */
+  return is_zero_constant(con);
+}  /* kencc_all_zero_constant */
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
+
+
 static void lower_variable(a_variable_ptr variable)
 /*
 Do IL lowering of the indicated variable and everything under it.
@@ -9864,6 +9987,30 @@ Do IL lowering of the indicated variable and everything under it.
       }  /* if */
       variable->init_kind = (an_init_kind)initk_none;
     }  /* if */
+#if KENCC_IS_GENERATED_CODE_TARGET
+    /* ottd: --instantiate local gives each unit its own copy of a class
+       template's static data members, but some must be one object:
+       libc++'s locale::id members (collate<char>::id numbers a facet).
+       One that is zero to start with goes back to external linkage, a
+       COMDAT variable that c_gen_be.c puts out uninitialized and
+       external (zz-ottd-tvar.diff), which Plan 9's linkers merge. */
+    if (variable->template_info != NULL &&
+        !variable->promoted_local_static &&
+        variable->storage_class == (a_storage_class)sc_static &&
+        variable->source_corresp.name_linkage ==
+                                      (a_name_linkage_kind)nlk_internal &&
+        !contains_ptr_to_data_member(variable->type) &&
+        (variable->init_kind == (an_init_kind)initk_none ||
+         variable->init_kind == (an_init_kind)initk_zero ||
+         variable->init_kind == (an_init_kind)initk_dynamic ||
+         (variable->init_kind == (an_init_kind)initk_static &&
+          kencc_all_zero_constant(variable->initializer.constant)))) {
+      variable->storage_class = (a_storage_class)sc_unspecified;
+      variable->source_corresp.name_linkage =
+                                 (a_name_linkage_kind)nlk_cplusplus_external;
+      kencc_note_shared_variable(variable);
+    }  /* if */
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
     if (variable->source_corresp.name_linkage ==
                                            (a_name_linkage_kind)nlk_internal &&
         variable->source_corresp.name != NULL &&
@@ -10293,6 +10440,18 @@ not include the function scope memory region, if any.
   if (!visited_yet(routine)) {
     check_assertion(!ignore_routine_in_back_end(routine));
     mark_as_visited(routine);
+#if KENCC_IS_GENERATED_CODE_TARGET
+    /* A thunk took its storage class from the routine it adjusts for
+       when it was made, before --instantiate local made that routine
+       static: give it the routine's, or each unit defines it
+       externally and the program does not link. */
+    if (routine->overriding_function_for_wrapper != NULL &&
+        routine->overriding_function_for_wrapper->storage_class ==
+                                              (a_storage_class)sc_static) {
+      routine->storage_class = (a_storage_class)sc_static;
+      routine->source_corresp.name_linkage = (a_name_linkage_kind)nlk_internal;
+    }  /* if */
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
     lower_source_correspondence(&routine->source_corresp);
 #if LOWER_VARIABLE_LENGTH_ARRAYS
     if (vla_enabled) {
@@ -21612,7 +21771,7 @@ been removed from the scope variables list).
   variable->source_corresp.is_local_to_function = FALSE;
   clear_local_scope_ref_if_present(&variable->source_corresp);
   if (has_name(variable) && !is_empty_pack_parameter(variable) &&
-      routine_might_exist_in_multiple_copies(routine)) {
+      kencc_multiple_copies(routine)) {
     /* A routine whose body might exist in multiple copies, such as
        an extern inline routine.  Make the promoted variable externally
        visible.  This uses the relaxed ref/def model for externals. */
@@ -21949,7 +22108,7 @@ part of the lowering of the file scope memory region.
   } else
 #endif /* PROMOTE_LOCAL_ENTITIES_TO_FILE_SCOPE */
   /* Do not insert code here. */
-  if (routine_might_exist_in_multiple_copies(routine)) {
+  if (kencc_multiple_copies(routine)) {
     /* Promote static variables out of a function that might exist in
        multiple copies, such as an extern inline routine, making
        them external so the same ones are accessed from all copies of the

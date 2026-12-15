@@ -808,6 +808,30 @@ Initialize the option information table.
   add_option_description(optk_building_runtime, "building_runtime", '\0',
                          /*value=*/TRUE, /*arg_required=*/FALSE,
                          pchek_command_line);
+#if KENCC_IS_GENERATED_CODE_TARGET
+  add_option_description(optk_kencc_size_checks, "kencc_size_checks", '\0',
+                         /*value=*/TRUE, /*arg_required=*/FALSE,
+                         pchek_command_line);
+  add_option_description(optk_kencc_size_checks, "no_kencc_size_checks",
+                         '\0', /*value=*/FALSE, /*arg_required=*/FALSE,
+                         pchek_command_line);
+  add_option_description(optk_kencc_packed_layout, "kencc_packed_layout",
+                         '\0', /*value=*/TRUE, /*arg_required=*/FALSE,
+                         pchek_command_line);
+  add_option_description(optk_kencc_packed_layout, "no_kencc_packed_layout",
+                         '\0', /*value=*/FALSE, /*arg_required=*/FALSE,
+                         pchek_command_line);
+  add_option_description(optk_kencc_extern_instances,
+                         "kencc_extern_instances",
+                         '\0', /*value=*/TRUE, /*arg_required=*/TRUE,
+                         pchek_none);
+  add_option_description(optk_kencc_dupok, "kencc_dupok",
+                         '\0', /*value=*/TRUE, /*arg_required=*/FALSE,
+                         pchek_command_line);
+  add_option_description(optk_kencc_dupok, "no_kencc_dupok",
+                         '\0', /*value=*/FALSE, /*arg_required=*/FALSE,
+                         pchek_command_line);
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
 #if BOOL_ENABLING_POSSIBLE
   add_option_description(optk_bool_is_keyword, "bool",
                          '\0', /*value=*/TRUE, /*arg_required=*/FALSE,
@@ -11510,6 +11534,26 @@ enable_microsoft_mode:
         check_assertion(opt_value == TRUE);
         building_runtime = TRUE;
         break;
+#if KENCC_IS_GENERATED_CODE_TARGET
+      case optk_kencc_size_checks:
+        /* Check the size of each struct in the generated C, or not. */
+        kencc_size_checks = opt_value;
+        break;
+      case optk_kencc_packed_layout:
+        /* Lay structs out with no minimum alignment, as the target's
+           usual ABI does; the C back end writes out the padding. */
+        kencc_packed_layout = opt_value;
+        if (kencc_packed_layout) targ_minimum_struct_alignment = 1;
+        break;
+      case optk_kencc_extern_instances:
+        /* Template instances this unit defines for the program. */
+        kencc_extern_instances_file = opt_arg;
+        break;
+      case optk_kencc_dupok:
+        /* COMDAT entities external, with #pragma dupok. */
+        kencc_dupok = opt_value;
+        break;
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
       case optk_bool_is_keyword:
         /* bool is or is not a keyword. */
         bool_is_keyword = opt_value;
@@ -12199,6 +12243,9 @@ enable_microsoft_mode:
              to the last command-line argument that effects it.  No warning
              or error is given. */
           set_target_configuration(target_configuration_index);
+#if KENCC_IS_GENERATED_CODE_TARGET
+          if (kencc_packed_layout) targ_minimum_struct_alignment = 1;
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
         } else {
           str_command_line_error(ec_cl_invalid_target, opt_arg);
         }  /* if */
@@ -12812,6 +12859,13 @@ enable_microsoft_mode:
     float128_enabled = TRUE;
   }  /* if */
 #endif /* FLOAT128_ENABLING_POSSIBLE */
+#if KENCC_IS_GENERATED_CODE_TARGET
+  /* The Plan 9 compilers have neither __float80 nor __float128.  Off
+     whatever the host can do, so that a front end built on any host
+     puts out the same C (the runtime's type_info for them included). */
+  float80_enabled = FALSE;
+  float128_enabled = FALSE;
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
 #if RUNTIME_SUPPORTS_SIZED_DEALLOCATION
   if (building_runtime) {
     if (cpp14_mode) {
@@ -13565,6 +13619,12 @@ variables declared in cmd_line.h.
   require_func_prototypes = TRUE;
   allow_nonconst_ref_anachronism = DEFAULT_ALLOW_NONCONST_REF_ANACHRONISM;
   building_runtime = FALSE;
+#if KENCC_IS_GENERATED_CODE_TARGET
+  kencc_size_checks = TRUE;
+  kencc_packed_layout = FALSE;
+  kencc_extern_instances_file = NULL;
+  kencc_dupok = FALSE;
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
   remove_unneeded_entities = DEFAULT_REMOVE_UNNEEDED_ENTITIES;
   use_nonstandard_for_init_scope = DEFAULT_USE_NONSTANDARD_FOR_INIT_SCOPE;
   microsoft_type_dependent_for_init_scope = FALSE;

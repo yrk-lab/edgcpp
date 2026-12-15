@@ -3352,7 +3352,10 @@ Define system-specific predefined macros and builtin #assert predicates
   enter_assert_predicate("sparc ", "machine");
 #endif /* ifdef __sparc */
 #endif /* ATT_PREPROCESSING_EXTENSIONS_ALLOWED */
-#ifdef __linux__
+#if KENCC_IS_GENERATED_CODE_TARGET
+  /* Like the Plan 9 compilers, predefine nothing about the system (the
+     host's macros, such as __linux__, would describe the wrong one). */
+#elif defined(__linux__)
   enter_linux_predefined_macros();
 #else /* !defined(__linux__) */
 #ifdef __sparc

@@ -3428,10 +3428,11 @@ UNIX Version.
 #include <dirent.h>
 #ifndef __AIX__
 #ifndef __osf__
-#ifndef __linux__
-/* This file should not be included on IBM AIX, Digital UNIX, or Linux. */
+#if !defined(__linux__) && !defined(EDG_PLAN9)
+/* This file should not be included on IBM AIX, Digital UNIX, Linux or
+   Plan 9. */
 #include <sys/dirent.h>
-#endif /* ifndef __linux__ */
+#endif /* !defined(__linux__) && !defined(EDG_PLAN9) */
 #endif /* ifndef __osf__ */
 #endif /* ifndef __AIX__ */
 
@@ -4602,7 +4603,21 @@ a memory fault.
 }  /* svr4_trap_null_pointer_references */
 #endif /* SVR4_TRAP_NULL_POINTER_REFERENCES */
 
-#if !EDG_WIN32 && !MULTIPLE_THREAD_COMPILATION
+#if !EDG_WIN32 && !MULTIPLE_THREAD_COMPILATION && defined(EDG_PLAN9)
+
+void set_cpu_time_limit(ARG_UNUSED int seconds)
+/*
+Plan 9 has no CPU time limit: nothing is done.
+*/
+{
+}  /* set_cpu_time_limit */
+
+
+static void reset_cpu_time_limit(void)
+{
+}  /* reset_cpu_time_limit */
+
+#elif !EDG_WIN32 && !MULTIPLE_THREAD_COMPILATION
 
 #if __BSD__
 #include <sys/time.h>

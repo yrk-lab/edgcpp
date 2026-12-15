@@ -26646,6 +26646,52 @@ indicated new or delete, or NULL if the routine cannot be determined.
 }  /* alloc_or_dealloc_routine_from_new_delete */
 
 
+#if KENCC_IS_GENERATED_CODE_TARGET
+/* TRUE while statement_might_throw walks a body being lowered, when
+   nothing may be instantiated or completed any more */
+static a_boolean throw_check_in_lowering = FALSE;
+
+static a_boolean spec_settled_nothrow(a_type_ptr type)
+/*
+For a routine or pointer-to-member type: TRUE if its exception
+specification is settled and non-throwing.
+*/
+{
+  a_routine_type_supplement_ptr  rtsp;
+  an_exception_specification_ptr esp;
+
+  type = skip_typerefs(type);
+  if (type->kind == (a_type_kind)tk_ptr_to_member) {
+    type = skip_typerefs(pm_member_type(type));
+  }  /* if */
+  if (type->kind != (a_type_kind)tk_routine) return FALSE;
+  rtsp = type->variant.routine.extra_info;
+  esp = rtsp->exception_specification;
+  if (esp == NULL || esp->indeterminate || esp->arg_cached ||
+      esp->copy_from_prototype) return FALSE;
+  return is_nothrow_spec(esp);
+}  /* spec_settled_nothrow */
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
+
+
+static a_boolean routine_cannot_throw(a_routine_ptr rp)
+/*
+is_non_throwing_routine, or under kencc while lowering, the same
+without instantiating anything.
+*/
+{
+#if KENCC_IS_GENERATED_CODE_TARGET
+  if (throw_check_in_lowering) {
+    if (rp->is_trivial_default_constructor || rp->is_trivial_copy_function ||
+        rp->never_throws) return TRUE;
+    if (rp->is_defaulted) return FALSE;
+    return spec_settled_nothrow(rp->type);
+  }  /* if */
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
+  return is_non_throwing_routine(rp);
+}  /* routine_cannot_throw */
+
+
 static void examine_constant_for_throwing_exception(
                                     a_constant_ptr                      con,
                                     an_expr_or_stmt_traversal_block_ptr tblock)
@@ -26679,7 +26725,7 @@ Set tblock->result to TRUE if so.
   a_boolean might_throw = FALSE;
 
   if (dip->destructor != NULL &&
-      !is_non_throwing_routine(dip->destructor)) {
+      !routine_cannot_throw(dip->destructor)) {
     /* The destructor call might throw. */
     might_throw = TRUE;
   } else {
@@ -26690,7 +26736,7 @@ Set tblock->result to TRUE if so.
           /* A null routine means a dependent call, so assume the selected
              constructor might throw. */
           if (rout == NULL ||
-              !is_non_throwing_routine(rout)) might_throw = TRUE;
+              !routine_cannot_throw(rout)) might_throw = TRUE;
         }
         break;
       case dik_constant:
@@ -26748,7 +26794,7 @@ expression-traversal routines.  Set tblock->result to TRUE if so.
         an_expr_node_ptr op1 = node->variant.operation.operands;
         a_routine_ptr    rout = routine_from_function_expr(op1);
         if (rout != NULL) {
-          if (!is_non_throwing_routine(rout)) {
+          if (!routine_cannot_throw(rout)) {
             might_throw = TRUE;
             if (rout->is_declared_constexpr && gpp_version_is(<90000)) {
               /* GCC versions prior to 9.x appear to check calls for being
@@ -26774,7 +26820,14 @@ expression-traversal routines.  Set tblock->result to TRUE if so.
           }  /* if */
           if (func_type != NULL) {
             if (is_function_type(func_type) &&
-                is_nothrow_type(func_type)) {
+#if KENCC_IS_GENERATED_CODE_TARGET
+                (throw_check_in_lowering ? spec_settled_nothrow(func_type) :
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
+                is_nothrow_type(func_type)
+#if KENCC_IS_GENERATED_CODE_TARGET
+                )
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
+                ) {
               might_throw = FALSE;
             }  /* if */
           }  /* if */
@@ -26789,7 +26842,7 @@ expression-traversal routines.  Set tblock->result to TRUE if so.
          throws.  The freeing_of_storage_on_exception dynamic init on a new,
          if present, will be processed by the normal tree scan. */
       { a_routine_ptr rout = alloc_or_dealloc_routine_from_new_delete(node);
-        if (rout != NULL && !is_non_throwing_routine(rout)) might_throw = TRUE;
+        if (rout != NULL && !routine_cannot_throw(rout)) might_throw = TRUE;
       }
       break;
     case enk_throw:
@@ -26900,6 +26953,26 @@ C++11 standard [expr.unary.noexcept].
   discard_more_info_list(&diag_list);
   return result;
 }  /* expr_might_throw */
+
+
+#if KENCC_IS_GENERATED_CODE_TARGET
+a_boolean statement_might_throw(a_statement_ptr statement)
+/*
+Return TRUE if executing the given statement (with what it contains)
+might cause an exception to be thrown, as expr_might_throw does for an
+expression.
+*/
+{
+  an_expr_or_stmt_traversal_block tblock;
+
+  if (!exceptions_enabled) return FALSE;
+  set_up_might_throw_traversal_block(&tblock);
+  throw_check_in_lowering = TRUE;
+  traverse_statement(statement, &tblock);
+  throw_check_in_lowering = FALSE;
+  return tblock.result;
+}  /* statement_might_throw */
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
 
 
 a_boolean dynamic_init_might_throw(a_dynamic_init_ptr dip)

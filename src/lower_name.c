@@ -14357,8 +14357,51 @@ including classes.
 }  /* do_type_list_other_name_mangling */
 
 
+#if KENCC_IS_GENERATED_CODE_TARGET
+extern a_boolean kencc_is_extern_instance(a_const_char *name);
+static void mangle_function_name_full(a_routine_ptr routine,
+                                      a_boolean     suppress_parent_encoding);
+
 void mangle_function_name(a_routine_ptr routine,
                           a_boolean     suppress_parent_encoding)
+/*
+As mangle_function_name_full.  But in --instantiate local mode, where a
+template instance has internal linkage, an instance named in
+--kencc_extern_instances' file (by its external mangled name) keeps
+external linkage: this unit defines it for the units that refer to it
+and do not see the template's definition (a linker with COMDAT would
+have taken it from any unit's copy).
+*/
+{
+  if (kencc_extern_instances_file != NULL &&
+      instantiation_mode == tim_local &&
+      routine->is_template_function &&
+      routine->storage_class == (a_storage_class)sc_static &&
+      routine->source_corresp.name_linkage ==
+                                (a_name_linkage_kind)nlk_internal &&
+      !routine->source_corresp.name_has_been_mangled) {
+    a_source_correspondence saved = routine->source_corresp;
+    routine->storage_class = (a_storage_class)sc_unspecified;
+    routine->source_corresp.name_linkage =
+                                (a_name_linkage_kind)nlk_cplusplus_external;
+    mangle_function_name_full(routine, suppress_parent_encoding);
+    if (kencc_is_extern_instance(routine->source_corresp.name)) {
+      routine->storage_class = (a_storage_class)sc_unspecified;
+      return;
+    }  /* if */
+    routine->source_corresp = saved;
+    routine->storage_class = (a_storage_class)sc_static;
+  }  /* if */
+  mangle_function_name_full(routine, suppress_parent_encoding);
+}  /* mangle_function_name */
+
+
+static void mangle_function_name_full(a_routine_ptr routine,
+                                      a_boolean     suppress_parent_encoding)
+#else /* !KENCC_IS_GENERATED_CODE_TARGET */
+void mangle_function_name(a_routine_ptr routine,
+                          a_boolean     suppress_parent_encoding)
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
 /*
 Mangle the name of the indicated function, if necessary.  Suppress the parent
 encoding if suppress_parent_encoding is TRUE.
@@ -14414,7 +14457,7 @@ encoding if suppress_parent_encoding is TRUE.
     (void)end_mangling_full(&routine->source_corresp, /*final=*/TRUE, &mctl);
 #endif /* IA64_ABI */
   }  /* if */
-}  /* mangle_function_name */
+}  /* mangle_function_name(_full) */
 
 
 a_boolean variable_name_mangling_needed(a_variable_ptr variable)

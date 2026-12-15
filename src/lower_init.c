@@ -35,6 +35,18 @@ lower_init.c -- IL lowering: initializations and new/delete.
 #include "il_walk.h"
 #if USE_X86_FUNCTION_MULTIVERSIONING
 #include "sys_predef.h"
+
+#if KENCC_IS_GENERATED_CODE_TARGET
+/* ottd: --instantiate local makes each unit's template instances
+   static, but their local statics must still be one object (a
+   ProviderManager's registry): treat the instance as one that may
+   exist in several copies, like an inline function, for its statics. */
+#define kencc_multiple_copies(r) \
+  (routine_might_exist_in_multiple_copies(r) || \
+   ((r)->is_template_function && !(r)->is_specialized))
+#else /* !KENCC_IS_GENERATED_CODE_TARGET */
+#define kencc_multiple_copies(r) routine_might_exist_in_multiple_copies(r)
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
 #endif /* USE_X86_FUNCTION_MULTIVERSIONING */
 
 /* Conditionally open the "edg" namespace. */
@@ -1795,6 +1807,14 @@ initialization (when ipdp->array_element_sequence is TRUE).
        (copy or other) is involved because we have this kind of dynamic
        initialization. */
     op = (an_expr_operator_kind)(array_assignment ? eok_bassign : eok_assign);
+#if KENCC_IS_GENERATED_CODE_TARGET
+    if (!array_assignment && init_val_node->is_lvalue) {
+      /* An inlined call can leave an lvalue: f's body put in for f(x)
+         in "return f(x);" when f returns a struct and only throws.
+         Copy it bitwise, as add_bitwise_copy does an lvalue. */
+      op = (an_expr_operator_kind)eok_bassign;
+    }  /* if */
+#endif /* KENCC_IS_GENERATED_CODE_TARGET */
     if (needs_cast_because_type_has_param_passed_via_cctor(entity_type)) {
       /* If the entity being assigned has a type that contains a
          function with a parameter that is passed via a copy constructor,
@@ -8262,7 +8282,7 @@ location is the insert_location2 value (after the assignment statement).
   if ((guarded_var->is_inline &&
        guarded_var->source_corresp.name_linkage !=
                                          (a_name_linkage_kind)nlk_internal) ||
-      routine_might_exist_in_multiple_copies(
+      kencc_multiple_copies(
                                  innermost_function_scope->variant.routine.ptr)
 #if IA64_ABI && TEMPLATE_STATIC_DATA_MEMBER_INIT_GUARD_CODE
       /* In the IA64 ABI this routine is used for static data members of

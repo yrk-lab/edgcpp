@@ -3690,6 +3690,17 @@ Microsoft extensions, the back end might generate __declspec specifiers.)
 #endif /* BACK_END_IS_CP_GEN_BE */
 
 /*
+Switch that is TRUE if the C-generating back end should generate code for
+the Plan 9 compilers (kencc: 6c, 8c, 7c, 5c).  They have no _Bool, inline,
+weak symbols or COMDAT; C++ main is renamed __cxxmain so that the program's
+own main can run the static constructors first; and each struct definition
+is followed by a check that kencc gives it the size the front end computed.
+*/
+#ifndef KENCC_IS_GENERATED_CODE_TARGET
+#define KENCC_IS_GENERATED_CODE_TARGET FALSE
+#endif /* ifndef KENCC_IS_GENERATED_CODE_TARGET */
+
+/*
 Macro representing the version of GNU C or C++ for which the C- and C++-
 generating back ends should produce code.  For version x.y.z of a GNU
 compiler, the macro should equal x*10000+y*100+z.  If this file is

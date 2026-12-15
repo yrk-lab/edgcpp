@@ -1,0 +1,33 @@
+import <default/cpfe>
+
+# Import Linux Configuration
+import <support/platform/linux/cpfe>
+
+# Import Release Configuration
+import <support/build-type/release/cpfe>
+
+# Include the --il_display option so it can be used on compiler explorer
+# builds.
+NEED_IL_DISPLAY=1
+
+# 6c, 7c, 8c and 5c stop at 1500 characters per identifier (NSYMB in
+# cc.h); longer mangled names are cut and given a CRC suffix.
+DEFAULT_MAX_MANGLED_NAME_LENGTH=1024
+
+# The generated C is for the Plan 9 compilers, not gcc: no
+# __attribute__, __asm__, _Bool, inline or weak symbols.  The rest of
+# what kencc needs is in edg/patch, under KENCC_IS_GENERATED_CODE_TARGET.
+C_GEN_BE_GENERATES_ANSI_C=1
+GCC_IS_GENERATED_CODE_TARGET=0
+CLANG_IS_GENERATED_CODE_TARGET=0
+SUN_IS_GENERATED_CODE_TARGET=0
+MSVC_IS_GENERATED_CODE_TARGET=0
+MICROSOFT_DIALECT_IS_GENERATED_CODE_TARGET=0
+KENCC_IS_GENERATED_CODE_TARGET=1
+
+# kencc has no thread-local storage: thread_local is static storage,
+# and __STDCPP_THREADS__ is not defined.
+IMPLEMENTATION_SUPPORTS_MULTIPLE_THREADS=0
+# A cross front end: never search the host's /usr/include (or
+# $USR_INCLUDE); every system directory is named with --sys_include.
+NO_USR_INCLUDE=1
